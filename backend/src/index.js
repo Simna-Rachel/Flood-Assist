@@ -1,6 +1,8 @@
 const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
-dns.setServers(['8.8.8.8', '8.8.4.4']); // MUST be above connectDB()
+if (process.env.NODE_ENV !== 'production') {
+  dns.setServers(['8.8.8.8', '8.8.4.4']); // local-only DNS workaround
+}
 
 const path = require('path');
 const express = require('express');
