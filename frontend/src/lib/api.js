@@ -2,8 +2,7 @@
 // Centralized here so every component hits the same base URL and auth header logic.
 import { queueAction, getQueuedActions, removeQueuedAction, cacheRecords, getCachedRecords } from './offlineDb';
 
-const BASE_URL = 'http://localhost:5000/api';
-
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 // Base server URL (no /api suffix) — used to build absolute links to
 // legacy static assets served directly if Cloudinary fails or for relative paths
 export const SERVER_ORIGIN = BASE_URL.replace(/\/api$/, '');
