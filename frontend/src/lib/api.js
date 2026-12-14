@@ -9,21 +9,41 @@ export const SERVER_ORIGIN = BASE_URL.replace(/\/api$/, '');
 
 const SESSION_KEY = 'nattilalert_session'; // { token, user }
 
-export function getSession() {
+// Each browser TAB keeps its own login (sessionStorage), so you can be an admin in one tab
+// and a normal user in another tab of the same browser, e.g. for testing.
+// The last login is also remembered (localStorage), so closing the browser and coming back,
+// or opening a brand-new tab, doesn't force a fresh login every time.
+const readStore = (store) => {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = store.getItem(SESSION_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
+};
+
+export function getSession() {
+  // 1. This tab's own login. It survives refreshes but is never shared with other tabs.
+  const own = readStore(sessionStorage);
+  if (own) return own;
+
+  // 2. A fresh tab picks up the remembered login once, then keeps it as its own.
+  const remembered = readStore(localStorage);
+  if (remembered) {
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(remembered)); } catch { /* ignore */ }
+  }
+  return remembered;
 }
 
 export function saveSession(token, user) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+  const value = JSON.stringify({ token, user });
+  try { sessionStorage.setItem(SESSION_KEY, value); } catch { /* ignore */ }
+  try { localStorage.setItem(SESSION_KEY, value); } catch { /* ignore */ }
 }
 
 export function clearSession() {
-  localStorage.removeItem(SESSION_KEY);
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+  try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
 }
 
 async function request(path, { method = 'GET', body, auth = false } = {}) {
@@ -90,7 +110,7 @@ export const rejectRequest = (userId, reason) =>
 
 // ---- Hazards ----
 export const fetchHazards = async () => {
-  const data = await request('/hazards');
+  const data = await request('/hazards', { auth: true }); // token lets the server tell who's viewing (admin / already flagged)
   // Unwrap data array if controller returns { hazards: [...] } or { data: [...] }
   if (Array.isArray(data)) return data;
   return data.hazards || data.reports || data.data || [];
@@ -119,6 +139,22 @@ export const createHazardReport = async (payload, imageFile) => {
   // Handle cases where backend wraps created object in { success: true, hazard: {...} }
   return responseData.hazard || responseData.report || responseData.data || responseData;
 };
+
+// Delete a report — works for the admin or the person who posted it.
+export const deleteHazardReport = (id) => request(`/hazards/${id}`, { method: 'DELETE', auth: true });
+
+// ADMIN: moderation queue of reports that users flagged.
+export const fetchFlaggedHazards = () => request('/hazards/flagged', { auth: true });
+
+// ADMIN: report reviewed and fine — clear its flags but keep the post.
+export const dismissHazardFlags = (id) => request(`/hazards/${id}/dismiss-flags`, { method: 'POST', auth: true });
+
+// Verify / un-verify a report (toggle). Returns { verifyCount, verifiedByMe }.
+export const verifyHazardReport = (id) => request(`/hazards/${id}/verify`, { method: 'POST', auth: true });
+
+// Flag a report. reason: 'misleading' | 'fake' | 'duplicate' | 'inappropriate' | 'other'
+export const flagHazardReport = (id, reason, note) =>
+  request(`/hazards/${id}/flag`, { method: 'POST', body: { reason, note }, auth: true });
 
 // ---- Shelters ----
 // ---- Shelters ----

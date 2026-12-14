@@ -7,7 +7,8 @@ import Helplines from '../components/Helplines';
 import Settings from '../components/Settings';
 import Approvals from '../components/Approvals';
 import logo from '../assets/logo.jpeg';
-import { updateLocation } from '../lib/api';
+import { updateLocation, fetchFlaggedHazards } from '../lib/api';
+import FlaggedReports from '../components/FlaggedReports';
 import ShelterManager from '../components/ShelterManager';
 
 const APPROVER_ROLES = ['ward_member', 'official', 'admin'];
@@ -16,6 +17,25 @@ const SHELTER_ROLES = ['volunteer', 'ward_member', 'official', 'admin'];
 function Dashboard({ user, onLogout, onUserUpdate }) {
   const [activeTab, setActiveTab] = useState('weather');
   const canApprove = APPROVER_ROLES.includes(user?.role);
+  const isAdmin = user?.role === 'admin';
+  const [flaggedCount, setFlaggedCount] = useState(0);
+
+  // Admin notification: number of flagged reports waiting for review (checked now and every minute)
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const list = await fetchFlaggedHazards();
+        if (!cancelled) setFlaggedCount(list.length);
+      } catch {
+        // ignore — the badge just won't update this time
+      }
+    };
+    check();
+    const timer = setInterval(check, 60000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [isAdmin]);
 
   // Automatically sends live GPS coordinates to backend when user enters Dashboard
   useEffect(() => {
@@ -72,6 +92,21 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               Approvals
             </button>
           )}
+          {isAdmin && (
+            <button className={tabClass('flagged')} onClick={() => setActiveTab('flagged')}>
+              Flagged Reports
+              {flaggedCount > 0 && (
+                <span
+                  style={{
+                    marginLeft: 6, background: '#e5384c', color: '#fff', borderRadius: 999,
+                    padding: '1px 8px', fontSize: '0.72rem', fontWeight: 800
+                  }}
+                >
+                  {flaggedCount}
+                </span>
+              )}
+            </button>
+          )}
           {SHELTER_ROLES.includes(user?.role) && (
             <button className={tabClass('shelters')} onClick={() => setActiveTab('shelters')}>
               Shelters
@@ -91,10 +126,21 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
 
       {/* Main Content Area */}
       <main className="main">
+        {/* Admin notification strip */}
+        {isAdmin && flaggedCount > 0 && activeTab !== 'flagged' && (
+          <div
+            className="note note-error"
+            style={{ cursor: 'pointer', marginBottom: '1rem' }}
+            onClick={() => setActiveTab('flagged')}
+          >
+            ⚠ {flaggedCount} report{flaggedCount > 1 ? 's were' : ' was'} flagged by users and need{flaggedCount > 1 ? '' : 's'} your review. Click to open.
+          </div>
+        )}
         {activeTab === 'weather' && <WeatherCard />}
         {activeTab === 'report' && <IncidentReport user={user} />}
         {activeTab === 'helpline' && <Helplines user={user} />}
         {activeTab === 'approvals' && canApprove && <Approvals />}
+        {activeTab === 'flagged' && isAdmin && <FlaggedReports onCountChange={setFlaggedCount} />}
         {activeTab === 'shelters' && SHELTER_ROLES.includes(user?.role) && <ShelterManager />}
         {activeTab === 'settings' && <Settings user={user} onUserUpdate={onUserUpdate} />}
         {(activeTab === 'weather' || activeTab === 'shelters') && <EmergencyMap />}

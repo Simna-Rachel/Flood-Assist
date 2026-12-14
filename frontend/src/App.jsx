@@ -55,6 +55,14 @@ function App() {
   // The intro splash still shows during this brief check.
   const contentReady = !checkingSession;
 
+  // /admin, /Admin and /admin/ all open the admin sign-in page
+  const isAdminPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/admin';
+
+  // The admin entrance is for admins only. Anyone who is not a logged-in admin
+  // (logged out, or logged in as a normal user) sees the admin sign-in form there.
+  // Everywhere else, a saved login still opens straight into the dashboard.
+  const needsAdminLogin = isAdminPath && user?.role !== 'admin';
+
   return (
     <div className="aero-root">
 
@@ -91,7 +99,7 @@ function App() {
           <div className="aero-content">
 
             {/* 1. ADMIN LOGIN */}
-            {!user && window.location.pathname === '/admin' && (
+            {needsAdminLogin && (
               <AdminLoginPage
                 onLogin={handleLogin}
                 onBack={() => {
@@ -101,12 +109,12 @@ function App() {
             )}
 
             {/* 2. NORMAL LOGIN */}
-            {!user && window.location.pathname !== '/admin' && (
+            {!user && !isAdminPath && (
               <LoginPage onLogin={handleLogin} />
             )}
 
             {/* 3. DASHBOARD */}
-            {user && (
+            {user && !needsAdminLogin && (
               <Dashboard
                 user={user}
                 onLogout={handleLogout}
